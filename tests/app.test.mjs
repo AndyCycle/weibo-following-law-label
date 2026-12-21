@@ -1,12 +1,72 @@
+const source = await fs.readFile(new URL('../dist/weibo-following-label.user.js', import.meta.url), 'utf8');
+test('automatic topics work without targets, deduplicate, separate media and cap at 96', async t => {
+  const users = Array.from({ length: 97 }, (_, i) => ({id: 3000000000+i, screen_name: '用户'+i}));
+  users[0].verified_reason = '军事博主';
+  users[1].description = '国际观察';
+  users[2].screen_name = '测试日报';
+  users[96].description = '普法';
+  const app = setup(t, {store:{'wfl-v1:targets':[]}, respond:(_,n)=>n===1 ? payload(users.slice(0,20),97,20) : payload(users.slice(19))});
+  await until(()=>app.requests.length === 2);
+  const badge = app.window.document.querySelector('.wfl-badge');
+  assert.equal(badge.textContent, '定律 2.1% · 2');
+  badge.click();
+  const tip = app.root.getElementById('tip');
+  assert.match(tip.querySelector('.red').title, /军事/);
+  assert.match(tip.querySelector('.gold').textContent, /海外观察/);
+  assert.match(tip.querySelector('details').textContent, /测试日报/);
+  assert.doesNotMatch(tip.textContent, /法治调查/);
+});
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { JSDOM } from 'jsdom';
 
-const source = await fs.readFile(new URL('../dist/weibo-following-label.user.js', import.meta.url), 'utf8');
 const target = { id: 2150758415, screen_name: '孤烟暮蝉' };
 const other = { id: 2222222222, screen_name: '同名不命中' };
+const excluded = { uid: String(target.id), name: target.screen_name };
+
+test('whitelisted authors skip requests on both profile and links', async t => {
+  const app = setup(t, {url:'https://weibo.com/u/1111111111', html:'<h1>甲</h1><a href="/u/1111111111">甲</a>',
+    store:{'wfl-v1:whitelist':[{uid:'1111111111',name:'甲'}]}});
+  await sleep(40);
+  assert.equal(app.requests.length, 0);
+  assert.equal(app.window.document.querySelector('.wfl-badge'), null);
+});
+
+test('a whitelist overrides old cache, manual targets and automatic topics', async t => {
+  const app = setup(t, {store:{'wfl-v1:whitelist':[excluded], 'wfl-v1:cache:2150758415':{
+    '1111111111':{uid:'1111111111',status:'done',matches:[excluded],topics:[],checkedAt:Date.now(),scanned:1}}},
+    respond:()=>payload([{...target,verified_reason:'军事博主'}])});
+  await until(()=>app.store['wfl-v1:cache:2150758415|exclude:2150758415']);
+  assert.equal(app.window.document.querySelector('.wfl-badge'),null);
+  assert.equal(app.requests.length,1);
+});
+
+test('excluded follows stay in denominator and cannot appear in details', async t => {
+  const app = setup(t,{store:{'wfl-v1:whitelist':[excluded]},respond:()=>payload([
+    {...target,description:'时政'}, {...other,description:'法律'}, target])});
+  await until(()=>app.window.document.querySelector('.wfl-badge'));
+  const badge = app.window.document.querySelector('.wfl-badge');
+  assert.equal(badge.textContent,'定律 50% · 1');
+  badge.click();
+  const tip = app.root.getElementById('tip');
+  assert.doesNotMatch(tip.textContent,/孤烟暮蝉/);
+  tip.querySelector('.pair button').click();
+  assert.equal(app.root.getElementById('whitelist').value,'2150758415 孤烟暮蝉\n2222222222 同名不命中');
+  assert.equal(app.root.getElementById('targets').value,'2150758415 孤烟暮蝉');
+});
+
+test('invalid whitelist does not overwrite either list', async t => {
+  const app = setup(t);
+  app.root.getElementById('targets').value = '';
+  app.root.getElementById('whitelist').value = '只有名字';
+  app.root.getElementById('save').click();
+  assert.match(app.root.getElementById('error').textContent,/白名单/);
+  assert.equal(app.store['wfl-v1:targets'],undefined);
+  assert.equal(app.store['wfl-v1:whitelist'],undefined);
+});
 const payload = (users, total = users.length, next = 0) => ({ ok: 1, users, total_number: total, next_cursor: next });
 
 test('the installer copies the exact distributable script', async () => {
@@ -112,7 +172,7 @@ test('a partial scan with a real match still labels and explicitly retains the p
 });
 
 test('the existing cache labels immediately with no network call', async t => {
-  const app = setup(t, { store: { 'wfl-v1:cache:2150758415': { '1111111111': { uid: '1111111111', pages: 1, page: 1, scanned: 1, matches: [{ uid: '2150758415', name: '孤烟暮蝉' }], status: 'done', total: 1, reason: '名单中的博主均已查到', checkedAt: Date.now() } } } });
+  const app = setup(t, { store: { 'wfl-v1:cache:2150758415': { '1111111111': { uid: '1111111111', pages: 1, page: 1, scanned: 1, topics: [], matches: [{ uid: '2150758415', name: '孤烟暮蝉' }], status: 'done', total: 1, reason: '名单中的博主均已查到', checkedAt: Date.now() } } } });
   await until(() => app.window.document.querySelector('.wfl-badge'));
   assert.equal(app.requests.length, 0);
 });

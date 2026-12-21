@@ -14,7 +14,7 @@ test('profile links resolve to UIDs, while posts and foreign domains are exclude
 test('the configurable list supports links, names, deduplication and actionable input errors', () => {
   assert.deepEqual(parseTargets(`https://weibo.com/u/${target.uid} 孤烟暮蝉\n${target.uid} 最新名称`), [{ uid: target.uid, name: '最新名称' }]);
   assert.throws(() => parseTargets('孤烟暮蝉'), /第 1 行/);
-  assert.throws(() => parseTargets(' '), /至少/);
+  assert.deepEqual(parseTargets(' '), []);
 });
 
 test('matches on later pages are found by UID despite changed nicknames', () => {
@@ -31,7 +31,9 @@ test('multiple target matches remain pending until all targets or visible pages 
   applyPage(state, page([user(target.uid)], 3, 20), targets);
   assert.equal(state.matches.length, 1); assert.equal(state.status, 'pending');
   applyPage(state, page([user('2222222222')], 3, 40), targets);
-  assert.equal(state.matches.length, 2); assert.equal(state.status, 'done');
+  assert.equal(state.matches.length, 2); assert.equal(state.status, 'pending');
+  applyPage(state, page([user('3333333333')], 3), targets);
+  assert.equal(state.status, 'done');
 });
 
 test('empty, truncated, filtered, repeated and capped lists preserve partial status', () => {

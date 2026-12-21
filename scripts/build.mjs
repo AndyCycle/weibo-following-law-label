@@ -3,14 +3,14 @@ import fs from 'node:fs/promises';
 const metadata = `// ==UserScript==
 // @name         weibo关注列表定律标签
 // @namespace    local.weibo-following-label
-// @version      1.0.1
+// @version      1.2.0
 // @author       AndyCycle
 // @license      MIT
 // @homepageURL  https://github.com/AndyCycle/weibo-following-law-label
 // @supportURL   https://github.com/AndyCycle/weibo-following-law-label/issues
 // @downloadURL  https://raw.githubusercontent.com/AndyCycle/weibo-following-law-label/main/dist/weibo-following-label.user.js
 // @updateURL    https://raw.githubusercontent.com/AndyCycle/weibo-following-law-label/main/dist/weibo-following-label.user.js
-// @description  检查页面用户的可见关注列表，命中名单时显示标注与具体博主
+// @description  自动统计微博可见关注中的话题占比，悬停查看分类与名单命中，支持白名单排除
 // @match        https://weibo.com/*
 // @match        https://www.weibo.com/*
 // @match        https://s.weibo.com/*
